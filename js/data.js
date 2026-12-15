@@ -115,6 +115,45 @@ function fileToDataURL(file) {
   });
 }
 
+/* ---------- مرفقات الفواتير والإيصالات: ضغط الصور وتحديد حجم الملفات ----------
+   المرفقات تُخزَّن داخل البيانات نفسها (Base64)، وحجم الطلب الواحد إلى الخادم محدود
+   (~4.5 ميجا في Vercel) فصور الجوال الكبيرة كانت تُفشل حفظ الحركة بالكامل. */
+const ATTACH_MAX_FILE_BYTES = 1.5 * 1024 * 1024; // لملفات PDF وغيرها غير القابلة للضغط
+
+function compressImageToDataURL(file, maxDim, quality) {
+  return new Promise((resolve, reject) => {
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(objUrl);
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    img.onerror = () => { URL.revokeObjectURL(objUrl); reject(new Error("image decode failed")); };
+    img.src = objUrl;
+  });
+}
+
+// يُرجع data URL جاهزاً للتخزين، أو null (مع رسالة) إن كان الملف أكبر من المسموح
+async function fileToAttachmentURL(file) {
+  const t = String(file.type || "");
+  if (t.indexOf("image/") === 0 && t !== "image/svg+xml" && t !== "image/gif") {
+    try { return await compressImageToDataURL(file, 1600, 0.75); } catch (e) { /* صيغة لا يفكّها المتصفح — نكمل كملف عادي */ }
+  }
+  if (file.size > ATTACH_MAX_FILE_BYTES) {
+    toast("حجم الملف كبير (أكثر من 1.5 ميجا) — اختر ملفاً أصغر، أو صوّر المستند كصورة بدل رفع PDF ثقيل");
+    return null;
+  }
+  return fileToDataURL(file);
+}
+
 /* ---------- الأدوار والصلاحيات ---------- */
 const ROLES = ["مدير عام", "مدير النظام", "محاسب", "مهندس", "مراقب موقع", "مسؤول مشتريات"];
 
