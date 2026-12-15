@@ -170,6 +170,7 @@ function renderApp() {
   const user = getCurrentUser();
   if (!user) { renderLogin(); return; }
 
+  scheduleAttachmentMigration();
   const root = document.getElementById("root");
   root.innerHTML = `
     <div class="app-shell">
